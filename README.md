@@ -74,6 +74,8 @@ The project uses SST v3 to manage AWS infrastructure with separate configuration
   - Environment variables: `DOMAIN_NAME`, `DYNAMO_HOURS_TO_LIVE`
 - **SES Receipt Rules**: Routes incoming emails to S3, then triggers Lambda (production only)
 - **Route53**: MX record for email routing (production only)
+- **CloudFront TLS**: ECDSA P-384 certificate, `TLSv1.3_2025` security policy (TLS 1.3 only), HTTP/3, and HSTS (2 years, including subdomains). Clients without TLS 1.3 (e.g. Windows 7, IE 11) cannot connect
+- **CloudFront access logs**: Stored in a dedicated S3 bucket (`cloudfront-logs/` prefix) and deleted after 100 days. They include viewer IPs and query strings (deployed stages only)
 
 ### Stage-based Resource Management
 

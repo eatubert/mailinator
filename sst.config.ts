@@ -172,6 +172,61 @@ export default $config({
       ? undefined
       : (await import("./waf.config")).createWebAcl();
 
+    // SST requests an RSA 2048 certificate for the custom domain and has no option
+    // for the key type. ECDSA P-384 is the strongest key CloudFront accepts.
+    // Changing the key algorithm replaces the certificate (the new one is created,
+    // validated and attached before the old one is deleted).
+    $transform(aws.acm.Certificate, (args) => {
+      args!.keyAlgorithm = "EC_secp384r1";
+    });
+
+    // HSTS on every CloudFront response, including the static files served from
+    // S3. Not created in sst dev, which has no distribution.
+    const hstsPolicy = $dev
+      ? undefined
+      : new aws.cloudfront.ResponseHeadersPolicy("MailinatorHsts", {
+          comment: `HSTS for mailinator ${$app.stage}`,
+          securityHeadersConfig: {
+            strictTransportSecurity: {
+              accessControlMaxAgeSec: 63072000, // 2 years
+              includeSubdomains: true,
+              override: true,
+            },
+          },
+        });
+
+    // CloudFront access logs. They hold viewer IPs and the mailbox names searched
+    // (personal data), so they expire. Not created in sst dev, which has no
+    // distribution.
+    const cloudfrontLogsBucket = $dev
+      ? undefined
+      : new sst.aws.Bucket("CloudFrontLogs", {
+          lifecycle: [{ id: "expire-access-logs", expiresIn: "100 days" }],
+        });
+
+    // CloudFront standard logging writes through bucket ACLs, which S3 disables
+    // by default
+    const cloudfrontLogsBucketAcl = cloudfrontLogsBucket
+      ? new aws.s3.BucketAclV2(
+          "CloudFrontLogsBucketAcl",
+          {
+            bucket: cloudfrontLogsBucket.name,
+            acl: "log-delivery-write",
+          },
+          {
+            dependsOn: [
+              new aws.s3.BucketOwnershipControls(
+                "CloudFrontLogsBucketOwnershipControls",
+                {
+                  bucket: cloudfrontLogsBucket.name,
+                  rule: { objectOwnership: "BucketOwnerPreferred" },
+                },
+              ),
+            ],
+          },
+        )
+      : undefined;
+
     new sst.aws.Nextjs("Mailinator", {
       domain,
       link: [mailBucket, mailTable],
@@ -182,10 +237,37 @@ export default $config({
             ...args.transform,
             distribution: (distArgs) => {
               distArgs.webAclId = webAcl.arn;
+              // SST leaves the default, HTTP/2 only
+              distArgs.httpVersion = "http2and3";
+              // SST sets TLSv1.2_2021. Accept only TLS 1.3: there is no need to
+              // support clients without it (e.g. Windows 7, IE 11).
+              distArgs.viewerCertificate = $util
+                .output(distArgs.viewerCertificate)
+                .apply((cert) =>
+                  cert.acmCertificateArn
+                    ? { ...cert, minimumProtocolVersion: "TLSv1.3_2025" }
+                    : cert,
+                );
+              distArgs.defaultCacheBehavior = $util
+                .output(distArgs.defaultCacheBehavior)
+                .apply((behavior) => ({
+                  ...behavior,
+                  responseHeadersPolicyId: hstsPolicy?.id,
+                }));
+              if (cloudfrontLogsBucket) {
+                distArgs.loggingConfig = {
+                  bucket: cloudfrontLogsBucket.domain,
+                  includeCookies: false,
+                  prefix: "cloudfront-logs/",
+                };
+              }
             },
           };
         },
       },
+    }, {
+      // CloudFront rejects a log bucket that doesn't have ACLs enabled yet
+      dependsOn: cloudfrontLogsBucketAcl ? [cloudfrontLogsBucketAcl] : [],
     });
   },
 });
