@@ -6,6 +6,10 @@
 
 declare module "sst" {
   export interface Resource {
+    "CloudFrontLogs": {
+      "name": string
+      "type": "sst.aws.Bucket"
+    }
     "Email": {
       "configSet": string
       "sender": string

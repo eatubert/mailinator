@@ -117,9 +117,7 @@ export function createWebAcl() {
           action: { block: {} },
           statement: {
             notStatement: {
-              statement: {
-                geoMatchStatement: { countryCodes: ["MX"] },
-              },
+              statements: [{ geoMatchStatement: { countryCodes: ["MX"] } }],
             },
           },
           visibilityConfig: visibilityConfig("GeoBlockNonMX"),
