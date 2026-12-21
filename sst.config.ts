@@ -1,7 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./.sst/platform/config.d.ts" />
 
-const RUNTIME = "nodejs22.x";
+const RUNTIME = "nodejs24.x";
 
 export default $config({
   app(input) {
