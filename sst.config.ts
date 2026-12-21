@@ -228,6 +228,10 @@ export default $config({
       : undefined;
 
     new sst.aws.Nextjs("Mailinator", {
+      // SST 4.17.2 defaults to OpenNext 3.9.14, which can't bundle Next.js 16.5
+      // (unresolved @next/safe-image-optimization-* packages). Remove this when
+      // SST's default is 4.3.1 or later.
+      openNextVersion: "4.3.1",
       domain,
       link: [mailBucket, mailTable],
       transform: {
